@@ -9,8 +9,9 @@ import pandas as pd
 import numpy as np
 import carry_engine as engine
 import roster_quality as qa
+import official_evidence
 
-VERSION='BIJAN_V0363_ROSTER_INTEGRATION'
+VERSION='BIJAN_V0364_ROSTER_INTEGRATION'
 POSITIONS={'QB','RB','FB','WR','TE'}
 KEY=['game_id','team','player_id']
 REVIEW_COLS=KEY+['player_name','position','status','role','source_file','source_sha256','source_url','published_utc','captured_utc','reviewed_by']
@@ -75,7 +76,7 @@ def review_team(g, team, candidate, review, rows, certs, now):
     a['availability']='HUMAN_REVIEWED_ACTIVE'
     return a,t[~t.status.eq('ACTIVE')]
 
-def prepare(capture,out,review=None,now=None):
+def prepare(capture,out,review=None,now=None,evidence=None):
     now=utcnow() if now is None else ts(now)
     capture=Path(capture);out=Path(out)
     out.mkdir(parents=True,exist_ok=True)
@@ -94,6 +95,13 @@ def prepare(capture,out,review=None,now=None):
     cand=read(out/'qa/candidate_pool_by_game.csv')
     schedule=read(capture/'game_schedule.csv')
     if schedule.id.duplicated().any(): raise ValueError('Duplicate game ID')
+    observations = []
+    if evidence is not None:
+        observations = official_evidence.reconcile(evidence, schedule, cand, now, out/'OFFICIAL_EVIDENCE')
+        (out/'OFFICIAL_RECONCILIATION.json').write_text(json.dumps(observations, indent=2))
+    by_team = {}
+    for observation in observations:
+        by_team.setdefault((observation['game_id'], observation['team']), []).append(observation)
     if review is not None:
         review=Path(review);rows=read(review/'PLAYER_REVIEW.csv');certs=read(review/'TEAM_REVIEW.csv')
         need(rows,REVIEW_COLS);need(certs,TEAM_COLS)
@@ -110,9 +118,28 @@ def prepare(capture,out,review=None,now=None):
                 templates.append(dict(game_id=g.id,team=team,player_id=r.player_id,player_name=r.player_name,position=r.position,status='',role=''))
             team_templates.append(dict(game_id=g.id,team=team,kickoff_utc=g.kickoff))
             try:
+                team_evidence = by_team.get((g.id, team), [])
+                conflicts = {reason for row in team_evidence for reason in row['conflicts']}
+                if conflicts:
+                    raise ValueError('Official evidence: '+', '.join(sorted(conflicts)))
                 if mins>100 or now-cap>pd.Timedelta(minutes=90): raise ValueError('Outside final review window or stale collector snapshot')
                 if review is None: raise ValueError('No reviewed official game-day evidence supplied')
-                a,e=review_team(g,team,c,review,rows,certs,now);gp.append(a);ge.append(e)
+                a,e=review_team(g,team,c,review,rows,certs,now)
+                active = set(a.player_id)
+                reviewed = {row.player_id: (official_evidence.canonical_name(row.player_name), row.position)
+                            for row in pd.concat([a, e]).itertuples(index=False)}
+                if any(row['player_id'] in reviewed and reviewed[row['player_id']] !=
+                       (row['normalized_name'], row['position']) for row in team_evidence):
+                    raise ValueError('Reviewed identity conflicts with official evidence')
+                if any((row['availability'] == 'INACTIVE' and row['player_id'] in active)
+                       or (row['availability'] == 'ACTIVE' and row['player_id'] not in active)
+                       for row in team_evidence):
+                    raise ValueError('Reviewed availability conflicts with official evidence')
+                reviewed_qb1 = a.loc[a.role.eq('QB1'), 'player_id'].iloc[0]
+                if any(row['announced_role'] == 'QB1' and row['player_id'] != reviewed_qb1
+                       for row in team_evidence):
+                    raise ValueError('Reviewed QB1 conflicts with official starter announcement')
+                gp.append(a);ge.append(e)
                 gg.append(dict(game_id=g.id,team=team,status='HUMAN_REVIEW_PASSED',reason='',market_ready=False))
             except ValueError as exc: gg.append(dict(game_id=g.id,team=team,status='BLOCKED',reason=str(exc),market_ready=False))
         if len(gp)==2 and not pd.concat(gp).player_id.duplicated().any():
@@ -131,11 +158,11 @@ def prepare(capture,out,review=None,now=None):
     (out/'preflight_status.json').write_text(json.dumps({'status':'REVIEWED_RESEARCH_INPUT_READY' if len(games) else 'BLOCKED_NO_REVIEWED_GAMES','ready_games':len(games),'market_ready':False,'capture_utc':str(cap),'checked_utc':str(now)},indent=2))
     return games,pool,ex
 
-def run(capture,out,review,simulate=False,stats_csv=None):
+def run(capture,out,review,simulate=False,stats_csv=None,evidence=None):
     out=Path(out)
     if simulate and (Path(capture).resolve() in out.resolve().parents or (review and Path(review).resolve() in out.resolve().parents)): raise ValueError('Simulation output must be separate from capture and review directories')
     if out.exists() and any(out.iterdir()): raise FileExistsError('Use a fresh output directory')
-    games,pool,ex=prepare(capture,out,review)
+    games,pool,ex=prepare(capture,out,review,evidence=evidence)
     if not simulate or games.empty: return
     # One current week per run. Same-week final results are never inputs.
     ids=games.game_id.str.extract(r'^(\d{4})_(\d{2})_')
@@ -164,8 +191,16 @@ def run(capture,out,review,simulate=False,stats_csv=None):
         pred.to_excel(w,sheet_name='Player forecasts',index=False);team_pred.to_excel(w,sheet_name='Team forecasts',index=False);checks.to_excel(w,sheet_name='Checks',index=False);ex.to_excel(w,sheet_name='Excluded players',index=False)
     frozen=utcnow()
     if frozen>=min(map(ts,games.kickoff_utc)): raise ValueError('Export crossed kickoff: no pregame freeze')
-    manifest={'version':VERSION,'classification':'HUMAN_REVIEWED_ROSTER_RESEARCH_ONLY','bet_ready':False,'frozen_utc':str(frozen),'games':games.game_id.tolist(),'historical_training_sha256':sha(Hpath),'code_sha256':{n:sha(Path(__file__).parent/n) for n in ['pipeline.py','carry_engine.py','roster_quality.py','roster_runner.py']},'limitations':['Human attestation is not automated source authentication','Residual carries remain anonymous','RB workload model unchanged and unvalidated','QB roles are recorded, not a new calibrated QB usage model'],'files':{str(p.relative_to(out)):sha(p) for p in out.rglob('*') if p.is_file()}}
+    manifest={'version':VERSION,'classification':'HUMAN_REVIEWED_ROSTER_RESEARCH_ONLY','bet_ready':False,'frozen_utc':str(frozen),'games':games.game_id.tolist(),'historical_training_sha256':sha(Hpath),'code_sha256':{n:sha(Path(__file__).parent/n) for n in ['pipeline.py','carry_engine.py','roster_quality.py','roster_runner.py','official_evidence.py']},'limitations':['Human attestation is not automated source authentication','Residual carries remain anonymous','RB workload model unchanged and unvalidated','QB roles are recorded, not a new calibrated QB usage model'],'files':{str(p.relative_to(out)):sha(p) for p in out.rglob('*') if p.is_file()}}
     (out/'IMMUTABLE_MANIFEST.json').write_text(json.dumps(manifest,indent=2))
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--capture',required=True);p.add_argument('--output',required=True);p.add_argument('--review');p.add_argument('--simulate',action='store_true');p.add_argument('--stats-csv');a=p.parse_args();run(a.capture,a.output,a.review,a.simulate,a.stats_csv)
+    p = argparse.ArgumentParser()
+    p.add_argument('--capture', required=True)
+    p.add_argument('--output', required=True)
+    p.add_argument('--review')
+    p.add_argument('--simulate', action='store_true')
+    p.add_argument('--stats-csv')
+    p.add_argument('--official-evidence', help='Normalized official evidence JSON packet')
+    a = p.parse_args()
+    run(a.capture, a.output, a.review, a.simulate, a.stats_csv, a.official_evidence)

@@ -21,8 +21,13 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Syntax and offline safety tests
         run: |
-          python -m py_compile roster_runner.py roster_quality.py pipeline.py carry_engine.py
+          python -m py_compile roster_runner.py roster_quality.py pipeline.py carry_engine.py official_evidence.py
           python -m unittest discover -s tests -v
+      - name: Report public source availability
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 2
+        continue-on-error: true
+        run: python scripts/probe_official_sources.py --github-annotations
       - name: Capture pre-kickoff sources (never assumes an active roster)
         if: github.event_name != 'pull_request'
         env:
