@@ -27,7 +27,8 @@ class Markup(HTMLParser):
 
     def handle_starttag(self, tag, attributes):
         attrs = dict(attributes)
-        if tag == "meta" and attrs.get("property") == "article:published_time":
+        if tag == "meta" and (attrs.get("property") == "article:published_time"
+                              or attrs.get("itemprop") == "datePublished"):
             if attrs.get("content"):
                 self.published.add(attrs["content"])
         if tag == "time" and attrs.get("datetime"):
@@ -44,10 +45,12 @@ def probe(target):
         request = urllib.request.Request(url, headers={"User-Agent": "BIJAN-source-audit/0.3.6.4"})
         with urllib.request.urlopen(request, timeout=12) as response:
             markup = Markup()
-            markup.feed(response.read(2_000_000).decode("utf-8", errors="replace"))
+            html = response.read(2_000_000).decode("utf-8", errors="replace")
+            markup.feed(html)
             report.update(http=response.status, final_url=response.url,
                           published=sorted(markup.published), dated_elements=markup.time_elements,
-                          player_links=len(markup.player_links))
+                          player_links=len(markup.player_links),
+                          gsis_format_tokens=len(set(re.findall(r"\b00-\d{7}\b", html))))
     except urllib.error.HTTPError as error:
         report.update(http=error.code)
     except (OSError, ValueError) as error:

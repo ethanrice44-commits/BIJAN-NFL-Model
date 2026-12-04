@@ -28,6 +28,8 @@ An inactive declaration excludes the player even when a depth chart projects the
 
 Run `python scripts/probe_official_sources.py` to inspect public endpoint reachability and signals in the returned markup. The probe reports HTTP results, article publication metadata, dated elements, and player-profile links. These signals cannot establish completeness, original capture timing, GSIS identity, or starter confirmation. The selected cloud instance returned proxy HTTP 403 for NFL.com and Chiefs.com. The PR check also runs the probe from a GitHub-hosted runner.
 
+The hosted probe received HTTP 200 from the NFL inactives index, NFL injury reports, Chiefs NFL.com roster, and the Chiefs club transaction and depth-chart pages. The sampled NFL news article URL and league roster-activations URL returned 404. In the sampled markup, the 200 responses exposed no article publication metadata or dated time elements via the probe. The roster and depth chart exposed 88 and 55 distinct profile links, respectively. These links do not resolve the GSIS crosswalk by themselves.
+
 - NFL game-day inactives articles are candidates for explicit negatives. An omissions-based active roster requires an authoritative and complete eligible list for that particular game.
 - NFL team rosters and transaction pages describe membership and moves. A season roster, activation, or elevation alone does not establish game-day participation eligibility.
 - Club depth charts and NFL injury reports provide context. Depth order and injury designations do not establish activation or the starting quarterback. An explicit pregame announcement is needed to distinguish a declared QB1 from a projection.
