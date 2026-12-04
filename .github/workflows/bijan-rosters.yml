@@ -1,9 +1,8 @@
-
 name: BIJAN pregame roster evidence capture
 on:
+  pull_request:
   workflow_dispatch:
   schedule:
-    # One daily candidate refresh; closer polling on typical NFL game days.
     - cron: '7 13 * * *'
     - cron: '7,22,37,52 15-23 * * 0,1,4'
     - cron: '7,22,37,52 0-5 * * 1,2,5'
@@ -12,23 +11,34 @@ permissions:
 jobs:
   roster-collector:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Capture pre-kickoff sources and produce fail-closed BIJAN gates
+      - name: Syntax and offline safety tests
+        run: |
+          python -m py_compile roster_runner.py roster_quality.py pipeline.py carry_engine.py
+          python -m unittest discover -s tests -v
+      - name: Capture pre-kickoff sources (never assumes an active roster)
+        if: github.event_name != 'pull_request'
         env:
           BIJAN_SPORTRADAR_KEY: ${{ secrets.BIJAN_SPORTRADAR_KEY }}
           BIJAN_SPORTRADAR_LEVEL: ${{ vars.BIJAN_SPORTRADAR_LEVEL || 'trial' }}
         run: python roster_runner.py --mode live --season 2026 --output output
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - name: Offline source and player-pool audit
+        if: always() && github.event_name != 'pull_request'
+        run: python roster_quality.py --input output --output output/qa
+      - name: Direct simulator input preflight (blocked until reviewed evidence)
+        if: success() && github.event_name != 'pull_request'
+        run: python pipeline.py --capture output --output output/integration
+      - uses: actions/upload-artifact@v6
+        if: always() && github.event_name != 'pull_request'
         with:
           name: bijan-rosters-${{ github.run_id }}
           path: output/
           retention-days: 90
-          if-no-files-found: warn
+          if-no-files-found: error
