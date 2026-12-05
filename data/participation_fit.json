@@ -1,0 +1,186 @@
+{
+  "classification": "RETROSPECTIVE_RESEARCH_FIT",
+  "seasons": [
+    2021,
+    2022,
+    2023
+  ],
+  "n": 1226,
+  "source_sha256": "aab9afa17cd6845a0fa6b12b24834cd6d70692a62036de05cdcecdd2eb38962e",
+  "global": 0.6710097719869706,
+  "status": {
+    "Doubtful": 0.024390243902439025,
+    "No designation": 0.9167974882260597,
+    "Out": 0.005376344086021506,
+    "Questionable": 0.6513513513513514
+  },
+  "practice": [
+    {
+      "status": "Doubtful",
+      "practice": "\n    ",
+      "p": 0.022172949002217293
+    },
+    {
+      "status": "Doubtful",
+      "practice": "Did Not Participate In Practice",
+      "p": 0.007621951219512195
+    },
+    {
+      "status": "Doubtful",
+      "practice": "Full Participation in Practice",
+      "p": 0.018761726078799248
+    },
+    {
+      "status": "Doubtful",
+      "practice": "Limited Participation in Practice",
+      "p": 0.010604453870625663
+    },
+    {
+      "status": "No designation",
+      "practice": "Did Not Participate In Practice",
+      "p": 0.7057774676822296
+    },
+    {
+      "status": "No designation",
+      "practice": "Full Participation in Practice",
+      "p": 0.945154936055755
+    },
+    {
+      "status": "No designation",
+      "practice": "Limited Participation in Practice",
+      "p": 0.9572387157722176
+    },
+    {
+      "status": "Out",
+      "practice": "\n    ",
+      "p": 0.004887585532746824
+    },
+    {
+      "status": "Out",
+      "practice": "Did Not Participate In Practice",
+      "p": 0.0002859757492564631
+    },
+    {
+      "status": "Out",
+      "practice": "Full Participation in Practice",
+      "p": 0.004480286738351255
+    },
+    {
+      "status": "Out",
+      "practice": "Limited Participation in Practice",
+      "p": 0.00413564929693962
+    },
+    {
+      "status": "Questionable",
+      "practice": "\n    ",
+      "p": 0.7507507507507508
+    },
+    {
+      "status": "Questionable",
+      "practice": "Did Not Participate In Practice",
+      "p": 0.4453905960755276
+    },
+    {
+      "status": "Questionable",
+      "practice": "Full Participation in Practice",
+      "p": 0.6969428444838282
+    },
+    {
+      "status": "Questionable",
+      "practice": "Limited Participation in Practice",
+      "p": 0.6934121621621622
+    }
+  ],
+  "counts": [
+    {
+      "status": "Doubtful",
+      "practice": "\n    ",
+      "sum": 0,
+      "count": 1
+    },
+    {
+      "status": "Doubtful",
+      "practice": "Did Not Participate In Practice",
+      "sum": 0,
+      "count": 22
+    },
+    {
+      "status": "Doubtful",
+      "practice": "Full Participation in Practice",
+      "sum": 0,
+      "count": 3
+    },
+    {
+      "status": "Doubtful",
+      "practice": "Limited Participation in Practice",
+      "sum": 0,
+      "count": 13
+    },
+    {
+      "status": "No designation",
+      "practice": "Did Not Participate In Practice",
+      "sum": 48,
+      "count": 71
+    },
+    {
+      "status": "No designation",
+      "practice": "Full Participation in Practice",
+      "sum": 436,
+      "count": 461
+    },
+    {
+      "status": "No designation",
+      "practice": "Limited Participation in Practice",
+      "sum": 99,
+      "count": 103
+    },
+    {
+      "status": "Out",
+      "practice": "\n    ",
+      "sum": 0,
+      "count": 1
+    },
+    {
+      "status": "Out",
+      "practice": "Did Not Participate In Practice",
+      "sum": 0,
+      "count": 178
+    },
+    {
+      "status": "Out",
+      "practice": "Full Participation in Practice",
+      "sum": 0,
+      "count": 2
+    },
+    {
+      "status": "Out",
+      "practice": "Limited Participation in Practice",
+      "sum": 0,
+      "count": 3
+    },
+    {
+      "status": "Questionable",
+      "practice": "\n    ",
+      "sum": 7,
+      "count": 8
+    },
+    {
+      "status": "Questionable",
+      "practice": "Did Not Participate In Practice",
+      "sum": 26,
+      "count": 63
+    },
+    {
+      "status": "Questionable",
+      "practice": "Full Participation in Practice",
+      "sum": 36,
+      "count": 51
+    },
+    {
+      "status": "Questionable",
+      "practice": "Limited Participation in Practice",
+      "sum": 171,
+      "count": 246
+    }
+  ]
+}
