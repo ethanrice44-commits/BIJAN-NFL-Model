@@ -72,11 +72,33 @@ def nflverse_candidates(roster,depth,team,now,kickoff):
                             mapping_status='NOT_YET_MATCHED'))
     return out
 
+def canonical_team(alias):
+    alias=str(alias or '').strip().upper()
+    return {'JAC':'JAX','LAR':'LA','WSH':'WAS'}.get(alias,alias)
+
+def provider_teams(game):
+    return tuple(canonical_team(game.get(side,{}).get('alias')) for side in ('home','away'))
+
 def sr_games(payload):
-    return [g for week in payload.get('weeks',[]) for g in week.get('games',[])]
+    weeks=payload.get('weeks')
+    if not isinstance(weeks,list) or not weeks:
+        raise ValueError('Unexpected or empty provider season schedule')
+    games=[g for week in weeks for g in week.get('games',[])]
+    if not games: raise ValueError('Provider season schedule contains no games')
+    return games
+
+def find_provider_matches(games,home,away,kickoff):
+    expected=(canonical_team(home),canonical_team(away))
+    matches=[]
+    for g in games:
+        scheduled=pd.to_datetime(g.get('scheduled'),utc=True,errors='coerce')
+        if (provider_teams(g)==expected and not pd.isna(scheduled)
+                and abs((scheduled.to_pydatetime()-kickoff).total_seconds())<=900):
+            matches.append(g)
+    return matches
 
 def parse_provider_game(game,expected_home,expected_away,kickoff):
-    if set([game.get('home',{}).get('alias'),game.get('away',{}).get('alias')]) != {expected_home,expected_away}:
+    if provider_teams(game) != (canonical_team(expected_home),canonical_team(expected_away)):
         raise ValueError('Provider game team mismatch; BLOCK')
     if game.get('status') in {'inprogress','complete','closed','halftime'}: raise ValueError('Provider game already started')
     scheduled=pd.to_datetime(game.get('scheduled'),utc=True,errors='coerce')
@@ -87,13 +109,18 @@ def parse_provider_game(game,expected_home,expected_away,kickoff):
 def merge_provider_status(candidates,sr_payload,now,kickoff):
     """Never silently assume 'not deactivated' means certified active."""
     for item in candidates: item['mapping_status']='NOT_YET_MATCHED'
-    byname={}
-    for i,r in enumerate(candidates): byname.setdefault((r['team'],norm(r['player_name'])),[]).append(i)
+    byname={}; team_labels={}
+    for i,r in enumerate(candidates):
+        canonical=canonical_team(r['team'])
+        if canonical in team_labels and team_labels[canonical]!=r['team']:
+            raise ValueError('Conflicting candidate team aliases')
+        team_labels[canonical]=r['team']
+        byname.setdefault((r['team'],norm(r['player_name'])),[]).append(i)
     team_stats={}
     if sr_payload:
         for side in ('home','away'):
             obj=sr_payload.get(side,{})
-            team=obj.get('alias'); players=obj.get('players',[])
+            team=team_labels.get(canonical_team(obj.get('alias'))); players=obj.get('players',[])
             if not team or not isinstance(players,list): raise ValueError('Unexpected Sportradar game roster schema')
             team_stats[team]={'n_provider_players':len(players),'n_deactivated':0,'unmatched':[],'ambiguous':[]}
             for p in players:
@@ -185,7 +212,9 @@ def main():
     a=argparse.ArgumentParser();a.add_argument('--mode',choices=['demo','live'],default='demo');
     a.add_argument('--season',type=int,default=2026);a.add_argument('--output',default='output')
     a.add_argument('--lookahead-days',type=int,default=8); args=a.parse_args()
-    now=utcnow();out=Path(args.output);out.mkdir(parents=True,exist_ok=True)
+    now=utcnow();out=Path(args.output)
+    if out.exists() and any(out.iterdir()): raise FileExistsError('Use a new capture directory')
+    out.mkdir(parents=True,exist_ok=True)
     if args.mode=='demo':
         now,game,players,provider=sample_games()
         stats=merge_provider_status(players,provider,now,pd.to_datetime(game['kickoff'],utc=True).to_pydatetime())
@@ -193,13 +222,20 @@ def main():
         assert any(p['availability']=='CONFIRMED_PROVIDER_INACTIVE' for p in players)
         assert all(g['market_ready']==False for g in gates)
         prefix='DEMO_SYNTHETIC'; games=[game]; sources={}
+        for rec in players: rec['game_id']=game['id']
     else:
         # No historical backfill: capture only games that have not kicked off.
         key=os.environ.get('BIJAN_SPORTRADAR_KEY','');level=os.environ.get('BIJAN_SPORTRADAR_LEVEL','trial')
+        # Trial protection: scheduled runs retain NFLverse but never spend provider quota.
+        if os.environ.get('GITHUB_EVENT_NAME')=='schedule':
+            key=''
+        provider_roster_limit=16  # per invocation, not an account-wide quota guarantee
+        provider_roster_attempts=0
         if level not in {'trial','production'}: raise ValueError('Unsupported Sportradar access level')
         sr_base=f'https://api.sportradar.com/nfl/official/{level}/v7/en'
         schedule_url=f'{NFLVERSE}/schedules/games.csv'
-        schedule=pd.read_csv(io.BytesIO(fetch_bytes(schedule_url)),dtype=str)
+        schedule_bytes=fetch_bytes(schedule_url)
+        schedule=pd.read_csv(io.BytesIO(schedule_bytes),dtype=str)
         req={'game_id','season','gameday','gametime','home_team','away_team'}
         if req-set(schedule): raise ValueError(f'Schedule schema changed: {req-set(schedule)}')
         schedule=schedule[schedule.season==str(args.season)]
@@ -211,45 +247,96 @@ def main():
             if now<kickoff<=now+dt.timedelta(days=args.lookahead_days):
                 games.append({'id':row['game_id'],'home':row['home_team'],'away':row['away_team'],'kickoff':iso(kickoff)})
         if not games:
+            (out/'run_status.json').write_text(json.dumps({'status':'NO_UPCOMING_GAMES','captured_utc':iso(now),'season':args.season},indent=2))
             print('No upcoming games; empty snapshot, no retroactive capture.');return
         # Don't fetch full season assets on every 15-minute poll when no game is near.
         nearest=min((pd.to_datetime(g['kickoff'],utc=True).to_pydatetime()-now for g in games))
         if os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch" and nearest > dt.timedelta(hours=3) and (now.hour != 13 or now.minute > 15):
+            (out/'run_status.json').write_text(json.dumps({'status':'SKIPPED_OUTSIDE_POLL_WINDOW','captured_utc':iso(now),'season':args.season},indent=2))
             print('No games in next 3 hours; daily pregame refresh window not reached.');return
         roster_url=f'{NFLVERSE}/rosters/roster_{args.season}.parquet'
         depth_url=f'{NFLVERSE}/depth_charts/depth_charts_{args.season}.parquet'
         rbytes=fetch_bytes(roster_url);dbytes=fetch_bytes(depth_url)
         roster=pd.read_parquet(io.BytesIO(rbytes));depth=pd.read_parquet(io.BytesIO(dbytes))
+        (out/'schedule_source.csv').write_bytes(schedule_bytes)
+        # Capture finish, not request-start time, is checked again before export.
         sources={'roster':{'url':roster_url,'sha256':sha(rbytes)},'depth':{'url':depth_url,'sha256':sha(dbytes)},
-                 'schedule':{'url':schedule_url}}
+                 'schedule':{'url':schedule_url,'sha256':sha(schedule_bytes)}}
         sr_schedule=None;sr_headers={'x-api-key':key} if key else None
         if key:
             sr_url=f'{sr_base}/games/{args.season}/REG/schedule.json'
             sr_bytes=fetch_bytes(sr_url,sr_headers);sr_schedule=json.loads(sr_bytes)
-            sources['provider_schedule']={'url':sr_url,'sha256':sha(sr_bytes)}
-        players=[];gates=[]
+            sources['provider_schedule']={'url':sr_url,'sha256':sha(sr_bytes),'captured_utc':iso(utcnow())}
+            provider_games=sr_games(sr_schedule)
+            # Archive only schedule identity fields needed for diagnosis, not credentials.
+            pd.DataFrame([dict(provider_game_id=g.get('id'),home_alias=g.get('home',{}).get('alias'),
+                away_alias=g.get('away',{}).get('alias'),scheduled=g.get('scheduled'),status=g.get('status'))
+                for g in provider_games]).to_csv(out/'PROVIDER_SCHEDULE_DIAGNOSTIC.csv',index=False)
+        players=[];gates=[];accepted_games=[];provider_audit=[]
         for game in games:
             kickoff=pd.to_datetime(game['kickoff'],utc=True).to_pydatetime()
             p=nflverse_candidates(roster,depth,game['home'],now,kickoff)+nflverse_candidates(roster,depth,game['away'],now,kickoff)
+            # Stable game identity is essential: repeated team entries across weeks are not duplicates.
+            for rec in p: rec['game_id']=game['id']
             selected=None;stats={}
             if sr_schedule is not None:
-                matches=[g for g in sr_games(sr_schedule) if
-                         {g.get('home',{}).get('alias'),g.get('away',{}).get('alias')}=={game['home'],game['away']} and
-                         abs((pd.to_datetime(g.get('scheduled'),utc=True).to_pydatetime()-kickoff).total_seconds())<=900]
-                if len(matches)!=1: raise ValueError(f'Provider schedule match ambiguous for {game["id"]}: {len(matches)}')
-                sr_id=parse_provider_game(matches[0],game['home'],game['away'],kickoff)
-                game['sportradar_game_id']=sr_id
-                if dt.timedelta(0)<kickoff-now<=dt.timedelta(minutes=90):
-                    roster_api=f'{sr_base}/games/{sr_id}/roster.json'
-                    raw=fetch_bytes(roster_api,sr_headers)
-                    selected=json.loads(raw)
-                    if selected.get('id')!=sr_id: raise ValueError('Provider game id mismatch')
-                    if selected.get('status') in {'inprogress','halftime','closed','complete'}: raise ValueError('Feed not pregame')
-                    sources[f'provider_{sr_id}']={'url':roster_api,'sha256':sha(raw),'captured_utc':iso(now)}
-                    (out/f'{game["id"]}_provider_raw.json').write_bytes(raw)
-            stats=merge_provider_status(p,selected,now,kickoff)
+                matches=find_provider_matches(provider_games,game['home'],game['away'],kickoff)
+                audit=dict(game_id=game['id'],home=game['home'],away=game['away'],kickoff=game['kickoff'],
+                           match_count=len(matches),provider_game_id='',result='',reason='')
+                provider_audit.append(audit)
+                if len(matches)!=1:
+                    audit.update(result='BLOCKED',reason='Missing or ambiguous provider schedule match')
+                    continue
+                try:
+                    sr_id=parse_provider_game(matches[0],game['home'],game['away'],kickoff)
+                    game['sportradar_game_id']=sr_id
+                    audit['provider_game_id']=sr_id
+                    audit['result']='MATCHED_OUTSIDE_ROSTER_WINDOW'
+                    request_now=utcnow()
+                    if dt.timedelta(0)<kickoff-request_now<=dt.timedelta(minutes=90):
+                        if provider_roster_attempts>=provider_roster_limit:
+                            audit.update(result='BLOCKED',reason='Per-run provider roster request limit')
+                            continue
+                        provider_roster_attempts+=1
+                        roster_api=f'{sr_base}/games/{sr_id}/roster.json'
+                        raw=fetch_bytes(roster_api,sr_headers)
+                        selected=json.loads(raw)
+                        captured=utcnow()
+                        if selected.get('id')!=sr_id: raise ValueError('Provider game id mismatch')
+                        if provider_teams(selected)!=(canonical_team(game['home']),canonical_team(game['away'])):
+                            raise ValueError('Provider roster team mismatch')
+                        if captured>=kickoff or selected.get('status') in {'inprogress','halftime','closed','complete'}:
+                            raise ValueError('Feed not pregame')
+                        sources[f'provider_{sr_id}']={'url':roster_api,'sha256':sha(raw),'captured_utc':iso(captured)}
+                        (out/f'{game["id"]}_provider_raw.json').write_bytes(raw)
+                        audit['result']='ROSTER_CAPTURED_REVIEW_REQUIRED'
+                    stats=merge_provider_status(p,selected,utcnow(),kickoff)
+                except (ValueError,KeyError,TypeError,requests.RequestException) as exc:
+                    # Never fall back to a guessed roster after a provider conflict.
+                    if isinstance(exc,requests.RequestException):
+                        code=exc.response.status_code if exc.response is not None else 'network'
+                        reason=f'Provider request failed: {code}'
+                    else:
+                        reason=type(exc).__name__+': provider game/roster validation failed'
+                    audit.update(result='BLOCKED',reason=reason)
+                    continue
+            else:
+                stats=merge_provider_status(p,selected,now,kickoff)
+            accepted_games.append(game)
             gates+=report_game(game,p,stats,now,bool(selected));players+=p
+        if sr_schedule is not None:
+            pd.DataFrame(provider_audit).to_csv(out/'PROVIDER_MATCH_AUDIT.csv',index=False)
+            print(f'Provider schedule requests: 1; roster attempts: {provider_roster_attempts}; matched games: {len(accepted_games)}/{len(games)}')
+        games=accepted_games
         prefix='RESEARCH_ONLY'
+        now=utcnow()
+        games=[g for g in games if pd.to_datetime(g['kickoff'],utc=True)>now]
+        valid={g['id'] for g in games}
+        players=[p for p in players if p['game_id'] in valid]
+        gates=[g for g in gates if g['game_id'] in valid]
+        if not games:
+            status='NO_MATCHED_PREGAME_GAMES' if sr_schedule is not None else 'NO_UPCOMING_GAMES'
+            (out/'run_status.json').write_text(json.dumps({'status':status,'captured_utc':iso(now),'season':args.season},indent=2));return
     pd.DataFrame(games).to_csv(out/'game_schedule.csv',index=False)
     pd.DataFrame(players).to_csv(out/'candidate_pool.csv',index=False)
     pd.DataFrame(gates).to_csv(out/'simulation_gates.csv',index=False)
