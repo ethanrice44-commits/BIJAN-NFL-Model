@@ -44,6 +44,74 @@ class Integration(unittest.TestCase):
         self.rows[0]['source_sha256']='bad';self.write_review();self.assertTrue(self.prepare()[0].empty)
     def test_qb_role_ambiguity_blocks(self):
         self.rows[1]['role']='QB1';self.write_review();self.assertTrue(self.prepare()[0].empty)
+    def evidence(self, *claims):
+        """Build synthetic source observations from the test's existing players."""
+        source = self.review/'fixture.txt'
+        packet = self.root/'packet.json'
+        documents = []
+        for kind, index, claim in claims:
+            row = self.rows[index]
+            documents.append(dict(
+                game_id=GAME, team=row['team'], kind=kind, file='review/fixture.txt',
+                sha256=p.sha(source), url='https://www.nfl.com/test-fixture',
+                published_utc=row['published_utc'], captured_utc=row['captured_utc'],
+                players=[dict(player_id=row['player_id'], player_name=row['player_name'],
+                              position=row['position'], claim=claim)],
+            ))
+        packet.write_text(json.dumps(dict(schema=1, documents=documents)))
+        return packet
+
+    def prepare_official(self, packet, review=True):
+        out = self.root/'out'
+        games, pool, excluded = p.prepare(
+            self.cap, out, self.review if review else None, NOW, evidence=packet,
+        )
+        audit = json.loads((out/'OFFICIAL_RECONCILIATION.json').read_text())
+        return games, pool, audit
+
+    def test_inactive_projected_starter_stays_out(self):
+        packet = self.evidence(('depth_chart', 2, 'RB1'), ('inactives', 2, 'INACTIVE'))
+        games, pool, audit = self.prepare_official(packet)
+        self.assertEqual(len(games), 1)
+        self.assertNotIn(self.rows[2]['player_id'], set(pool.player_id))
+        self.assertEqual(audit[0]['availability'], 'INACTIVE')
+        self.assertEqual(audit[0]['projected_roles'], ['RB1'])
+
+    def test_new_elevation_requires_active_evidence_and_review(self):
+        player = dict(self.rows[4], player_id='00-9999999', player_name='New elevation', role='RB_OTHER')
+        self.rows.append(player)
+        self.write_review()
+        packet = self.evidence(('elevation', -1, 'ELEVATED'), ('active_roster', -1, 'ACTIVE'))
+        games, pool, audit = self.prepare_official(packet, review=False)
+        self.assertTrue(games.empty and pool.empty)
+        self.assertEqual(audit[0]['identity'], 'ELEVATED_REQUIRES_REVIEW')
+        games, pool, _ = p.prepare(self.cap, self.root/'reviewed', self.review, NOW, evidence=packet)
+        self.assertEqual(len(games), 1)
+        self.assertIn(player['player_id'], set(pool.player_id))
+
+    def test_returning_player_announced_role_does_not_change_reviewed_rb_rank(self):
+        packet = self.evidence(('active_roster', 4, 'ACTIVE'), ('depth_chart', 4, 'RB1'))
+        games, pool, audit = self.prepare_official(packet)
+        self.assertEqual(len(games), 1)
+        self.assertEqual(audit[0]['availability'], 'ACTIVE')
+        self.assertEqual(pool.set_index('player_id').loc[self.rows[4]['player_id'], 'role'], 'RB2')
+
+    def test_conflicting_depth_charts_block_both_teams(self):
+        packet = self.evidence(('depth_chart', 3, 'RB1'), ('depth_chart', 4, 'RB1'))
+        games, pool, audit = self.prepare_official(packet)
+        self.assertTrue(games.empty and pool.empty)
+        self.assertTrue(all('DEPTH_CONFLICT' in row['conflicts'] for row in audit))
+
+    def test_missing_player_blocks_both_teams(self):
+        self.rows.append(dict(self.rows[3], player_id='00-9999999'))
+        games, pool, audit = self.prepare_official(self.evidence(('active_roster', -1, 'ACTIVE')))
+        self.assertTrue(games.empty and pool.empty)
+        self.assertIn('UNRESOLVED_IDENTITY', audit[0]['conflicts'])
+
+    def test_postkickoff_document_is_rejected(self):
+        self.rows[0]['captured_utc'] = '2026-11-26T18:01:00Z'
+        with self.assertRaisesRegex(ValueError, 'pregame window'):
+            self.prepare_official(self.evidence(('starter_announcement', 0, 'QB1')))
     def test_active_review_conflicting_with_collector_inactive_blocks_both(self):
         self.candidates[3]['availability'] = 'CONFIRMED_PROVIDER_INACTIVE'
         pd.DataFrame(self.candidates).to_csv(self.cap/'candidate_pool.csv', index=False)
@@ -69,10 +137,13 @@ class Integration(unittest.TestCase):
         stats.append(dict(stats[0],week=12,carries=9999))
         path=self.root/'stats.csv';pd.DataFrame(stats).to_csv(path,index=False)
         out=self.root/'run'
-        with patch.object(p,'utcnow',return_value=NOW): p.run(self.cap,out,self.review,True,str(path))
+        packet = self.evidence(('starter_announcement', 0, 'QB1'), ('inactives', 2, 'INACTIVE'))
+        with patch.object(p,'utcnow',return_value=NOW): p.run(self.cap,out,self.review,True,str(path),packet)
         pred=pd.read_csv(out/'PLAYER_FORECASTS.csv');checks=pd.read_csv(out/'DRAW_CHECKS.csv')
         self.assertEqual(len(checks),4);self.assertEqual(checks.team_conservation_failures.sum(),0)
         self.assertTrue((checks.draws==20000).all());self.assertFalse(pred.bet_ready.any());self.assertNotIn('00-0000003',set(pred.player_id));self.assertIn('00-0000005',set(pred.player_id))
         self.assertEqual(pd.read_csv(out/'PREGAME_STATS_USED.csv').week.max(),11)
         self.assertTrue((out/'IMMUTABLE_MANIFEST.json').exists())
+        manifest = json.loads((out/'IMMUTABLE_MANIFEST.json').read_text())
+        self.assertEqual(manifest['files']['OFFICIAL_EVIDENCE/packet.json'], p.sha(packet))
 if __name__=='__main__': unittest.main()
