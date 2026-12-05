@@ -1,0 +1,49 @@
+test_all_rb_unavailable (test_injury_engine.InjuryEngineTests.test_all_rb_unavailable) ... ok
+test_confirmed_inactive_must_be_removed (test_injury_engine.InjuryEngineTests.test_confirmed_inactive_must_be_removed) ... ok
+test_conservation (test_injury_engine.InjuryEngineTests.test_conservation) ... ok
+test_invalid_probability (test_injury_engine.InjuryEngineTests.test_invalid_probability) ... ok
+test_no_change_when_no_return_or_questionable (test_injury_engine.InjuryEngineTests.test_no_change_when_no_return_or_questionable) ... ok
+test_original_distribution_parity (test_injury_engine.InjuryEngineTests.test_original_distribution_parity) ... ok
+test_report_out_zero (test_injury_engine.InjuryEngineTests.test_report_out_zero) ... ok
+test_smoothing (test_injury_engine.InjuryEngineTests.test_smoothing) ... ok
+test_manual_capture_produces_game_keyed_research_only_files (test_live_collector_offline.OfflineLiveIntegration.test_manual_capture_produces_game_keyed_research_only_files) ... ok
+test_conflicting_out_reviewed_rejected (test_parallel_runner.ParallelTests.test_conflicting_out_reviewed_rejected) ... ok
+test_early_is_unverified (test_parallel_runner.ParallelTests.test_early_is_unverified) ... ok
+test_early_questionable_effect (test_parallel_runner.ParallelTests.test_early_questionable_effect) ... ok
+test_late_context_rejected (test_parallel_runner.ParallelTests.test_late_context_rejected) ... ok
+test_manifest_tamper_detection (test_parallel_runner.ParallelTests.test_manifest_tamper_detection) ... ok
+test_no_context_exact_same_draws (test_parallel_runner.ParallelTests.test_no_context_exact_same_draws) ... ok
+test_postgame_audit_exact_line_and_missing (test_parallel_runner.ParallelTests.test_postgame_audit_exact_line_and_missing) ... ok
+test_reviewed_missing_evidence_blocks (test_parallel_runner.ParallelTests.test_reviewed_missing_evidence_blocks) ... ok
+test_reviewed_three_models_shared_draws_and_inactive (test_parallel_runner.ParallelTests.test_reviewed_three_models_shared_draws_and_inactive) ... ok
+test_template_only_no_freeze (test_parallel_runner.ParallelTests.test_template_only_no_freeze) ... ok
+test_bad_evidence_hash_blocks (test_pipeline.Integration.test_bad_evidence_hash_blocks) ... ok
+test_full_run_real_engine_20k (test_pipeline.Integration.test_full_run_real_engine_20k) ... ok
+test_late_capture_blocks (test_pipeline.Integration.test_late_capture_blocks) ... ok
+test_missing_candidate_blocks_both (test_pipeline.Integration.test_missing_candidate_blocks_both) ... ok
+test_no_evidence_blocks_both (test_pipeline.Integration.test_no_evidence_blocks_both) ... ok
+test_postkickoff_blocks (test_pipeline.Integration.test_postkickoff_blocks) ... ok
+test_qb_role_ambiguity_blocks (test_pipeline.Integration.test_qb_role_ambiguity_blocks) ... ok
+test_review_excludes_and_includes_elevated (test_pipeline.Integration.test_review_excludes_and_includes_elevated) ... ok
+test_manual_quarantines_unmatched_game (test_provider_alias.ProviderMatchingTests.test_manual_quarantines_unmatched_game) ... ok
+test_missing_schedule_schema (test_provider_alias.ProviderMatchingTests.test_missing_schedule_schema) ... ok
+test_order_and_kickoff (test_provider_alias.ProviderMatchingTests.test_order_and_kickoff) ... ok
+test_roster_alias_maps_to_nflverse_team (test_provider_alias.ProviderMatchingTests.test_roster_alias_maps_to_nflverse_team) ... ok
+test_scheduled_runs_do_not_spend_provider_quota (test_provider_alias.ProviderMatchingTests.test_scheduled_runs_do_not_spend_provider_quota) ... ok
+test_checksum_detects_tampering (test_quality.QualityTests.test_checksum_detects_tampering) ... ok
+test_fails_closed_and_blocks_tied_rb (test_quality.QualityTests.test_fails_closed_and_blocks_tied_rb) ... ok
+test_no_capture_emits_diagnostic_not_fake_data (test_quality.QualityTests.test_no_capture_emits_diagnostic_not_fake_data) ... ok
+test_real_text_placeholders (test_quality.QualityTests.test_real_text_placeholders) ... ok
+test_absent_provider_keeps_unknown (test_runner.SafetyTests.test_absent_provider_keeps_unknown) ... ok
+test_demo_never_bet_ready (test_runner.SafetyTests.test_demo_never_bet_ready) ... ok
+test_names_are_not_sufficient_for_certification (test_runner.SafetyTests.test_names_are_not_sufficient_for_certification) ... ok
+test_no_post_kickoff_game_identity (test_runner.SafetyTests.test_no_post_kickoff_game_identity) ... ok
+
+----------------------------------------------------------------------
+Ran 40 tests in 4.525s
+
+OK
+Captured 1 game(s), 8 candidates; bet-ready=0 (blocked by design)
+Provider schedule requests: 1; roster attempts: 1; matched games: 1/2
+Captured 1 game(s), 8 candidates; bet-ready=0 (blocked by design)
+Captured 2 game(s), 16 candidates; bet-ready=0 (blocked by design)

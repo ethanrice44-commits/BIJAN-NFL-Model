@@ -1,0 +1,19 @@
+{
+  "version": "BIJAN_V0367_SHADOW",
+  "classification": "ADD_ONLY_RESEARCH_PACKAGE",
+  "tests": "40 offline passed; archived V0363 + provider hotfix + 18 experimental/parallel tests",
+  "files": {
+    "parallel_runner.py": "bfa26f5acc4c954b55d4ae276aa2cb09b8a79123b4289e5512c3a09fd410afad",
+    "injury_engine.py": "79320f3830624ed270d5b0161231cd7e68b7e7044c5f3c2012963a5de884891d",
+    "postgame_audit.py": "4c7ac1f694be23f2787446fd5e4c2fffea580aeacce1ba5c4084c50c27ec0c9e",
+    "build_participation_fit.py": "2923387ddd9844c1e88d3b6f368168e178393592911f33de64fe5b57757d7983",
+    "data/participation_fit.json": "67cbc5d9e76fb1b3c99d9b2295e82bee8e5d207b36f4082101bcf878ad38af25",
+    "tests/test_injury_engine.py": "d9672408ea7607932b9d013e77d9a5d2771ac9eda72a0400aa547c0efd98d8a9",
+    "tests/test_parallel_runner.py": "9868314818ecd5668fbfb839a1cebe987ebdf54cc5585e8f1581c6770350cf21",
+    "templates/INJURY_CONTEXT.csv": "e99cb5d328abc3907ac894be21d7851a35861f960f79fe00670a653095b34507",
+    "templates/ACTUALS.csv": "2b67196a746e007ce90d640c691f94157096d978ce98f27e82ddedd03e535396",
+    "templates/ODDS.csv": "0dbb2e7bfd8910ed42e6e0748efae8ea6ba12b166f626d083f49dc4ae3915eb3",
+    "README_V0367.md": "ed555dd7c5c01a7953561781aaf2468497108bb89298dd175e40ba8104ca5db9",
+    "tests.log": "40f22e80a178968f75cc77abe7b0e24e8cd1d8c32ccb4cf3311310084882b628"
+  }
+}
